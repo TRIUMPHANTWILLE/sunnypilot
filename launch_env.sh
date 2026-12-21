@@ -11,3 +11,35 @@ if [ -z "$AGNOS_VERSION" ]; then
 fi
 
 export STAGING_ROOT="/data/safe_staging"
+
+# Optional HomeConnect backend.
+# Default behavior: preserve existing comma.ai environment.
+# Sunnylink remains independent.
+# Optional persistent device preference.
+# File contains only CONNECT_BACKEND=comma or CONNECT_BACKEND=homeconnect.
+BACKEND_CONFIG="/persist/homeconnect/backend.conf"
+
+if [ -z "${CONNECT_BACKEND:-}" ] && [ -f "$BACKEND_CONFIG" ]; then
+  saved_backend=$(sed -n "s/^CONNECT_BACKEND=//p" "$BACKEND_CONFIG" | head -1)
+  case "$saved_backend" in
+    comma|homeconnect)
+      export CONNECT_BACKEND="$saved_backend"
+      ;;
+  esac
+fi
+
+export CONNECT_BACKEND="${CONNECT_BACKEND:-comma}"
+
+case "$CONNECT_BACKEND" in
+  homeconnect)
+    export API_HOST="https://connect.networkwilliam.com"
+    export ATHENA_HOST="wss://connect.networkwilliam.com"
+    ;;
+  comma)
+    # Preserve existing API_HOST and ATHENA_HOST settings.
+    ;;
+  *)
+    echo "Invalid CONNECT_BACKEND: $CONNECT_BACKEND" >&2
+    export CONNECT_BACKEND="comma"
+    ;;
+esac
