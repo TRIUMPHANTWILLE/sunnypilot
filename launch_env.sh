@@ -32,7 +32,8 @@ export CONNECT_BACKEND="${CONNECT_BACKEND:-comma}"
 
 case "$CONNECT_BACKEND" in
   homeconnect)
-    export API_HOST="https://connect.networkwilliam.com"
+    # Athena connects to HomeConnect.
+    # Keep the existing API backend until compatibility is verified.
     export ATHENA_HOST="wss://connect.networkwilliam.com"
     ;;
   comma)
