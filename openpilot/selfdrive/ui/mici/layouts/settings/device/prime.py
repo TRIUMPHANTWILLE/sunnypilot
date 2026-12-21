@@ -22,7 +22,7 @@ class PairingInfoLayout(InfoLayoutMici):
   def _update_state(self):
     super()._update_state()
     self.subtext1.set_text(ui_state.prime_state.get_pairing_account())
-    self.subtext2.set_text(self._get_prime_status())
+    self.subtext2.set_text("paired")
     self._provider_icon = self._provider_icons.get(ui_state.prime_state.get_pairing_provider())
     self._show_commacare = ui_state.prime_state.has_commacare()
 
@@ -52,49 +52,6 @@ class PairingInfoLayout(InfoLayoutMici):
       rl.draw_texture_v(self._commacare_badge, icon_pos, rl.WHITE)
 
 
-class PrimeManagementScroller(NavScroller):
-  """Prime subscription management and upgrade information."""
-
-  def __init__(self):
-    super().__init__()
-    self._params = Params()
-
-    can_claim_trial = ui_state.prime_state.can_claim_prime_trial()
-
-    self._prime_icon = gui_app.texture("icons_mici/settings/device/green_cell.png", 64, 64)
-    self._phone_icon = gui_app.texture("icons_mici/settings/device/phone.png", 85, 64)
-    self._prime_adverts = [
-      QR(self._get_prime_url()),
-      GreyBigButton(
-        "try prime for\n30 days" if can_claim_trial else "upgrade to prime",
-        "scan to claim trial" if can_claim_trial else "scan to manage\nprime status",
-        self._prime_icon
-      ),
-      GreyBigButton("", "prime adds 24/7 LTE to device and 1 year of cloud storage in connect.",),
-      GreyBigButton("", "prime lets you view live video and GPS location remotely in connect.",),
-      GreyBigButton("", "prime also includes commacare extended device warranty.",),
-    ]
-    self._prime_management = [
-      QR(self._get_prime_url()),
-      GreyBigButton(
-        "manage prime",
-        "scan to open\ndevice prime settings",
-        self._phone_icon
-      ),
-    ]
-    self._scroller.add_widgets(self._prime_management if ui_state.prime_state.is_prime() else self._prime_adverts)
-
-  def _get_prime_url(self) -> str:
-    if dongle_id := self._params.get("DongleId"):
-      return f"https://connect.comma.ai/{dongle_id}/prime"
-    return "https://connect.comma.ai"
-
-  def _update_state(self):
-    super()._update_state()
-    if not ui_state.prime_state.is_paired():
-      self.dismiss()
-
-
 class PrimeScroller(NavScroller):
   """Pairing flow or paired account information with access to prime management."""
 
@@ -106,18 +63,9 @@ class PrimeScroller(NavScroller):
     self.initial_is_paired = ui_state.prime_state.is_paired()
     self._last_pairing_qr_generation = float("-inf")
 
-    self._manage_icon = gui_app.texture("icons_mici/settings/comma_icon.png", 33, 60)
-    if not ui_state.prime_state.is_prime():
-      title = "claim\nprime trial" if ui_state.prime_state.can_claim_prime_trial() else "upgrade\nto prime"
-      self._manage_prime = BigButton(title, icon=self._manage_icon)
-    else:
-      self._manage_prime = BigButton("manage prime", icon=self._manage_icon)
-    self._manage_prime.set_click_callback(lambda: gui_app.push_widget(PrimeManagementScroller()))
-
     if self.initial_is_paired:
       self._scroller.add_widgets([
         PairingInfoLayout(),
-        self._manage_prime,
       ])
     else:
       self._qr = QR(self._get_pairing_url())
