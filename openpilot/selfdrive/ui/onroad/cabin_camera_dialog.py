@@ -2,7 +2,6 @@ import numpy as np
 import raylib_nb as rl
 from openpilot.cereal.visionipc import VisionStreamType
 from openpilot.selfdrive.ui.onroad.cameraview import CameraView
-from openpilot.selfdrive.ui.onroad.driver_state import DriverStateRenderer
 from openpilot.selfdrive.ui.ui_state import ui_state, device
 from openpilot.system.ui.lib.application import gui_app, FontWeight, TextAlignment
 from openpilot.system.ui.lib.multilang import tr
@@ -12,14 +11,11 @@ from openpilot.system.ui.widgets.label import gui_label
 class CabinCameraDialog(CameraView):
   def __init__(self):
     super().__init__("camerad", VisionStreamType.VISION_STREAM_CABIN)
-    self.driver_state_renderer = DriverStateRenderer()
     # TODO: this can grow unbounded, should be given some thought
     device.add_interactive_timeout_callback(gui_app.pop_widget)
-    ui_state.params.put_bool("IsDriverViewEnabled", True, block=True)
 
   def hide_event(self):
     super().hide_event()
-    ui_state.params.put_bool("IsDriverViewEnabled", False, block=True)
     self.close()
 
   def _handle_mouse_release(self, _):
@@ -42,40 +38,7 @@ class CabinCameraDialog(CameraView):
       )
       return -1
 
-    self._draw_face_detection(rect)
-    self.driver_state_renderer.render(rect)
-
     return -1
-
-  def _draw_face_detection(self, rect: rl.Rectangle) -> None:
-    driver_state = ui_state.sm["driverStateV2"]
-    is_rhd = driver_state.wheelOnRightProb > 0.5
-    driver_data = driver_state.rightDriverData if is_rhd else driver_state.leftDriverData
-    face_detect = driver_data.faceProb > 0.7
-    if not face_detect:
-      return
-
-    # Get face position and orientation
-    face_x, face_y = driver_data.facePosition
-    face_std = max(driver_data.faceOrientationStd[0], driver_data.faceOrientationStd[1])
-    alpha = 0.7
-    if face_std > 0.15:
-      alpha = max(0.7 - (face_std - 0.15) * 3.5, 0.0)
-
-    # use approx instead of distort_points
-    # TODO: replace with distort_points
-    fbox_x = int(1080.0 - 1714.0 * face_x)
-    fbox_y = int(-135.0 + (504.0 + abs(face_x) * 112.0) + (1205.0 - abs(face_x) * 724.0) * face_y)
-    box_size = 220
-
-    line_color = rl.Color(255, 255, 255, int(alpha * 255))
-    rl.draw_rectangle_rounded_lines_ex(
-      rl.Rectangle(fbox_x - box_size / 2, fbox_y - box_size / 2, box_size, box_size),
-      35.0 / box_size / 2,
-      10,
-      10,
-      line_color,
-    )
 
   def _calc_frame_matrix(self, rect: rl.Rectangle) -> np.ndarray:
     driver_view_ratio = 2.0

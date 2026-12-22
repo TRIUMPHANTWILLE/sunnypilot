@@ -46,13 +46,8 @@ def manager_init() -> None:
     if not os.path.exists(prebuilt_path):
       open(prebuilt_path, 'x').close()
 
-  if params.get_bool("RecordFrontLock"):
-    params.put_bool("RecordFront", True, block=True)
-
   if not PC:
     run_migration(params)
-  if params.get_bool("AlwaysOnDMLock"):
-    params.put_bool("AlwaysOnDM", True, block=True)
 
   # set unset params to their default value
   for k in params.all_keys():

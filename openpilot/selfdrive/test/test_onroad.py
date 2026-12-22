@@ -56,7 +56,6 @@ PROCS = {
   "openpilot.system.sensord.sensord": 13.0,
   "openpilot.selfdrive.controls.radard": 2.0,
   "openpilot.selfdrive.modeld.modeld": 22.0,
-  "openpilot.selfdrive.modeld.dmonitoringmodeld": 18.0,
   "openpilot.system.hardware.hardwared": 4.0,
   "openpilot.selfdrive.locationd.calibrationd": 2.0,
   "openpilot.selfdrive.locationd.torqued": 5.0,
@@ -64,7 +63,6 @@ PROCS = {
   "openpilot.selfdrive.locationd.paramsd": 9.0,
   "openpilot.selfdrive.locationd.lagd": 11.0,
   "openpilot.selfdrive.ui.soundd": 3.0,
-  "openpilot.selfdrive.monitoring.dmonitoringd": 4.0,
   "openpilot.system.proclogd": 7.0,
   "openpilot.system.logmessaged": 1.0,
   "openpilot.system.tombstoned": 0,
@@ -94,7 +92,6 @@ TIMINGS = {
   "narrowRoadCameraState": [2.5, 0.35],
   "cabinCameraState": [2.5, 0.35],
   "modelV2": [2.5, 0.35],
-  "driverStateV2": [2.5, 0.40],
   "deviceMotion": [2.5, 0.35],
   "vehicleParameters": [2.5, 0.35],
   "wideRoadCameraState": [1.5, 0.35],
@@ -134,7 +131,6 @@ class TestOnroad(OpenpilotTestCase):
     # setup env
     params = Params()
     params.remove("CurrentRoute")
-    params.put_bool("RecordFront", True, block=True)
     set_params_enabled()
     os.environ['REPLAY'] = '1'
     os.environ['MSGQ_PREALLOC'] = '1'
@@ -404,9 +400,6 @@ class TestOnroad(OpenpilotTestCase):
       # since multiple processes use the GPU and can preempt each other,
       # these numbers are not fully self-contained.
       ("modelV2", 0.06, 0.040),
-
-      # can miss cycles here and there, just important the avg frequency is 20Hz
-      ("driverStateV2", 0.3, 0.05),
     ]
     for (s, instant_max, avg_max) in cfgs:
       ts = [getattr(m, s).modelExecutionTime for m in self.msgs[s] if (m.logMonoTime*1e-9 - self.ts[s]['t'][0]) > LOG_OFFSET]
@@ -481,7 +474,7 @@ def chestnut_models(services):
   device_state = messaging.new_message('deviceState')
   device_state.deviceState.deviceType = HARDWARE.get_device_type()
   device_state_bytes = device_state.to_bytes()
-  with processes_context(['camerad', 'calibrationd', 'modeld', 'dmonitoringmodeld']) as procs:
+  with processes_context(['camerad', 'calibrationd', 'modeld']) as procs:
     with Timeout(60, "camera models didn't start"):
       while not all(sm.seen.values()) or not sm.valid['modelV2']:
         pm.send('deviceState', device_state_bytes)
@@ -495,7 +488,7 @@ class TestChestnutOnroad(OpenpilotTestCase):
 
   @mock_messages(['deviceMotion'])
   def test_big_model(self, subtests):
-    services = ['narrowRoadCameraState', 'wideRoadCameraState', 'cabinCameraState', 'modelV2', 'driverStateV2']
+    services = ['narrowRoadCameraState', 'wideRoadCameraState', 'cabinCameraState', 'modelV2']
     with chestnut_models(services) as (sm, _):
       # test big model and camera timings
       with log_collector(services) as (logs, _):

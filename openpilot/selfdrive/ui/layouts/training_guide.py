@@ -533,7 +533,6 @@ class TrainingGuide(Widget):
     self._step = 0
 
   def _record_front(self, record: bool):
-    ui_state.params.put_bool("RecordFront", record, block=True)
     self._next()
 
   def _render(self, rect: rl.Rectangle):
