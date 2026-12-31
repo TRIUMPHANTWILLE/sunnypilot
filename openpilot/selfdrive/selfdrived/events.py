@@ -95,7 +95,11 @@ def calibration_incomplete_alert(CP: car.CarParams, CS: car.CarState, sm: messag
 
 
 def too_distracted_alert(CP: car.CarParams, CS: car.CarState, sm: messaging.SubMaster, metric: bool, soft_disable_time: int, personality) -> Alert:
-  # Driver monitoring is unavailable in this build, so a lockout cannot be queried.
+  if sm['driverMonitoringState'].lockout:
+    if sm['driverMonitoringState'].lockoutUntilRestart:
+      return NoEntryAlert("Too Distracted", "Unavailable Until Restart", priority=Priority.HIGH)
+    mins_left = sm['driverMonitoringState'].lockoutMinutesRemaining
+    return NoEntryAlert("Too Distracted", f"{mins_left} minute{'s' if mins_left != 1 else ''} Left", priority=Priority.HIGH)
   return NoEntryAlert("Pay Attention to Engage", priority=Priority.HIGH)
 
 

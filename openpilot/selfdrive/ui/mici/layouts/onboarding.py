@@ -3,15 +3,15 @@ from collections.abc import Callable
 from openpilot.common.qrcode import make_texture
 from openpilot.system.ui.lib.application import gui_app
 from openpilot.system.ui.widgets import Widget
-from openpilot.system.ui.widgets.scroller import NavScroller, Scroller
+from openpilot.system.ui.widgets.scroller import Scroller
 from openpilot.system.ui.widgets.nav_widget import NavWidget
 from openpilot.selfdrive.ui.mici.widgets.button import GreyBigButton, BigPillButton
 from openpilot.system.ui.lib.multilang import tr
-from openpilot.common.version import terms_version, training_version, terms_version_sp
+from openpilot.common.version import terms_version, training_version, terms_version_sp, training_version_sp
 from openpilot.common.version import sunnylink_consent_version, sunnylink_consent_declined
 from openpilot.selfdrive.ui.ui_state import ui_state, device
 from openpilot.selfdrive.ui.mici.widgets.dialog import BigConfirmationCircleButton
-from openpilot.selfdrive.ui.sunnypilot.mici.layouts.onboarding import SunnylinkConsentPage
+from openpilot.selfdrive.ui.sunnypilot.mici.layouts.onboarding import SunnylinkConsentPage, TrainingGuideSP
 
 
 class TrainingGuideAttentionNotice(Scroller):
@@ -33,64 +33,6 @@ class TrainingGuideAttentionNotice(Scroller):
     ])
 
 
-class TrainingGuideEngage(NavScroller):
-  def __init__(self, continue_callback: Callable[[], None]):
-    super().__init__()
-
-    continue_button = BigPillButton("next")
-    continue_button.set_click_callback(continue_callback)
-
-    self._scroller.add_widgets([
-      GreyBigButton("engaging\nsunnypilot", "scroll to continue",
-                    gui_app.texture("icons_mici/wheel.png", 64, 64)),
-      GreyBigButton("", "Engage sunnypilot with your cruise control buttons.",
-                    gui_app.texture("icons_mici/offroad_alerts/green_wheel.png", 64, 64)),
-      GreyBigButton("", "While engaged, you can override the accelerator and steering at any time."),
-      GreyBigButton("", "Disengage at any time by pressing the brake or your car's cancel button."),
-      GreyBigButton("", "See your car's manual for info and limits that may apply."),
-      GreyBigButton("read more about openpilot limitations", "swipe for QR code",
-                    gui_app.texture("icons_mici/setup/small_slider/slider_arrow.png", 64, 56, flip_x=True)),
-      QRCodeWidget("https://docs.comma.ai/limitations"),
-      continue_button,
-    ])
-
-
-class TrainingGuideLaneChange(NavScroller):
-  def __init__(self, continue_callback: Callable[[], None]):
-    super().__init__()
-
-    continue_button = BigPillButton("next")
-    continue_button.set_click_callback(continue_callback)
-
-    self._scroller.add_widgets([
-      GreyBigButton("changing\nlanes", "scroll to continue",
-                    gui_app.texture("icons_mici/onroad/turn_signal_left.png", 69, 64, flip_x=True)),
-      GreyBigButton("", "sunnypilot can perform assisted lane changes."),
-      GreyBigButton("", "Above 20 mph (32 km/h), signal and nudge the wheel to initiate."),
-      GreyBigButton("", "Check the lane is clear. Once started, sunnypilot won't stop for other cars.",
-                    gui_app.texture("icons_mici/onroad/blind_spot_left.png", 64, 64)),
-      continue_button,
-    ])
-
-
-class TrainingGuideMaxSpeed(NavScroller):
-  def __init__(self, continue_callback: Callable[[], None]):
-    super().__init__()
-
-    continue_button = BigPillButton("next")
-    continue_button.set_click_callback(continue_callback)
-
-    self._scroller.add_widgets([
-      GreyBigButton("sunnypilot adaptive cruise control", "scroll to continue",
-                    gui_app.texture("icons_mici/longitudinal/speed_dial.png", 75, 64)),
-      GreyBigButton("", "On certain supported cars, sunnypilot controls your speed."),
-      GreyBigButton("", "sunnypilot uses your set speed as a maximum, not a target speed to drive."),
-      GreyBigButton("", "It can slow for curves, stop for stop signs, stop for red lights, and more."),
-      GreyBigButton("", "Adjust the max speed using your cruise control buttons."),
-      continue_button,
-    ])
-
-
 class TrainingGuide(NavWidget):
   def __init__(self, completed_callback: Callable[[], None], skip_dm: bool = False):
     super().__init__()
@@ -98,7 +40,8 @@ class TrainingGuide(NavWidget):
     def next_step(i: int) -> Callable[[], None]:
       return lambda: gui_app.push_widget(self._steps[i]) if i < len(self._steps) else completed_callback()
 
-    steps: list[Callable[..., Widget]] = [TrainingGuideAttentionNotice, TrainingGuideEngage, TrainingGuideMaxSpeed, TrainingGuideLaneChange]
+    # Keep only the safety acknowledgment. Informational tutorial pages are intentionally skipped.
+    steps: list[Callable[..., Widget]] = [TrainingGuideAttentionNotice]
     self._steps: list[Widget] = [step(continue_callback=next_step(i + 1)) for i, step in enumerate(steps)]
 
     self._child(self._steps[0])
@@ -162,7 +105,8 @@ class OnboardingWindow(Widget):
     self._completed_callback = completed_callback
     self._accepted_terms: bool = (ui_state.params.get("HasAcceptedTerms") == terms_version and
                                   ui_state.params.get("HasAcceptedTermsSP") == terms_version_sp)
-    self._training_done: bool = ui_state.params.get("CompletedTrainingVersion") == training_version
+    self._training_done: bool = (ui_state.params.get("CompletedTrainingVersion") == training_version and
+                                 ui_state.params.get("CompletedTrainingVersionSP") == training_version_sp)
     self._sunnylink_consent_done: bool = ui_state.params.get("CompletedSunnylinkConsentVersion") in {
       sunnylink_consent_version, sunnylink_consent_declined
     }
@@ -178,7 +122,9 @@ class OnboardingWindow(Widget):
       on_decline=self._on_sunnylink_declined,
     )
 
-    self._training_guide = TrainingGuide(completed_callback=self._on_completed_training, skip_dm=True)
+    guide_cls = TrainingGuideSP if gui_app.sunnypilot_ui() else TrainingGuide
+    skip_dm = ui_state.params.get("CompletedTrainingVersion") not in (None, "0")
+    self._training_guide = guide_cls(completed_callback=self._on_completed_training, skip_dm=skip_dm)
     self._training_guide.set_enabled(lambda: self.enabled)  # for nav stack
 
     self._needs_initial_push = False
@@ -203,6 +149,7 @@ class OnboardingWindow(Widget):
     return self._accepted_terms and self._sunnylink_consent_done and self._training_done
 
   def close(self):
+    ui_state.params.put_bool("IsDriverViewEnabled", False)
     self._completed_callback()
 
   def _on_terms_accepted(self):
@@ -236,6 +183,7 @@ class OnboardingWindow(Widget):
 
   def _on_completed_training(self):
     ui_state.params.put("CompletedTrainingVersion", training_version, block=True)
+    ui_state.params.put("CompletedTrainingVersionSP", training_version_sp, block=True)
     self._training_done = True
     self.close()
 
